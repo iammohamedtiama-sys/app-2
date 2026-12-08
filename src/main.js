@@ -17,6 +17,7 @@ import { allocationActive, segmentFare, peakOccupancy, ticketNetReceipts, journe
 import './style.css';
 import './mobile.css';
 import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 import { jsPDF } from 'jspdf';
 import { registerPlugin } from '@capacitor/core';
 
@@ -1559,37 +1560,35 @@ async function startQrScanner(onCode,{raw=false}={}){
     if(code)onCode(code);
     return;
   }
-  if(!('BarcodeDetector' in window)){
-    const code=prompt('Le lecteur QR natif n’est pas disponible sur cet appareil. Saisissez le code ou la référence :');
-    if(code)onCode(code);
-    return;
-  }
-  let stream;
+  let stream, closed=false;
   const host=document.querySelector('#fullMenuHost')||document.body;
   host.innerHTML=`<div class="modal-backdrop"><div class="modal scanner-modal"><div class="modal-head"><div><span class="eyebrow">Scan sécurisé</span><h3>Scanner un QR code</h3></div><button id="closeScanner" aria-label="Fermer">×</button></div><div class="scanner-frame"><video id="qrVideo" autoplay playsinline></video><span class="scan-line"></span></div><p class="scanner-help">Placez le QR au centre du cadre. Colis, bagage, bordereau et manifeste sont reconnus automatiquement.</p><div class="modal-actions"><button id="scannerSettings">Autorisation caméra</button><button id="manualCode">Saisir le code</button></div></div></div>`;
-  const close=()=>{stream?.getTracks().forEach(t=>t.stop());host.innerHTML=''};
+  const close=()=>{closed=true;stream?.getTracks().forEach(t=>t.stop());if(host.querySelector('#qrVideo'))host.innerHTML=''};
   document.querySelector('#closeScanner').onclick=close;
   document.querySelector('#scannerSettings').onclick=async()=>{try{await NativePrinter.openAppSettings()}catch{}};
   document.querySelector('#manualCode').onclick=()=>{close();const code=prompt('Code ou référence :');if(code)onCode(code)};
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
     const video=document.querySelector('#qrVideo');
+    if(closed||!video||!host.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
     video.srcObject=stream;
-    const detector=new BarcodeDetector({formats:['qr_code']});
-    const loop=async()=>{
-      if(!video.isConnected)return;
-      try{
-        const codes=await detector.detect(video);
-        if(codes[0]){
-          let value=codes[0].rawValue||'';
-          value=raw?value:extractShipmentCode(value);
-          close();onCode(value);return;
-        }
-      }catch{}
+    let detector=null;
+    try{if('BarcodeDetector' in window)detector=new window.BarcodeDetector({formats:['qr_code']});}catch{}
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+    let last=0;
+    const loop=async(time=0)=>{
+      if(closed||!video.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
+      if(time-last<120||video.readyState<2||!video.videoWidth){requestAnimationFrame(loop);return;}
+      last=time;let value='';
+      try{if(detector){const codes=await detector.detect(video);value=codes[0]?.rawValue||'';}}catch{detector=null;}
+      if(!value&&ctx){try{const scale=Math.min(1,960/video.videoWidth);canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));ctx.drawImage(video,0,0,canvas.width,canvas.height);const frame=ctx.getImageData(0,0,canvas.width,canvas.height);value=jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'attemptBoth'})?.data||'';}catch{}}
+      if(closed||!video.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
+      if(value){close();onCode(raw?value:extractShipmentCode(value));return;}
       requestAnimationFrame(loop);
     };
-    loop();
+    requestAnimationFrame(loop);
   }catch(e){
+    if(closed)return;
     close();
     const open=confirm('Impossible d’accéder à la caméra. Ouvrir les paramètres de Yam-Trans pour vérifier l’autorisation ?');
     if(open){try{await NativePrinter.openAppSettings()}catch{}}
