@@ -1,0 +1,20 @@
+name: Validation retours client 4.14
+on:
+  push:
+    branches: [feat/client-feedback-4.14]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guichet-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --check src/main.js && node --check src/extensions-ui.js
+      - run: npm ci
+      - run: node --test tests/journey.test.js tests/identity-text.test.js tests/transport-model.test.js
+      - run: npm run desktop:test
+      - run: npm run build
