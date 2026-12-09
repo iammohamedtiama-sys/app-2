@@ -1,7 +1,7 @@
-name: Guichet 4.13.0
+name: Guichet 4.14.0
 on:
   push:
-    branches: [build/guichet-4.13.0]
+    branches: [build/guichet-4.14.0-20261209]
 permissions:
   contents: read
 jobs:
@@ -13,11 +13,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
+      - run: npm version 4.14.0 --no-git-tag-version
       - run: npm run desktop:test
       - run: npm run desktop:windows
       - uses: actions/upload-artifact@v4
         with:
-          name: YamTrans-Windows-4.13.0
+          name: YamTrans-Windows-4.14.0
           path: release-windows/*.exe
           if-no-files-found: error
   android:
@@ -32,10 +33,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm ci
+      - run: npm version 4.14.0 --no-git-tag-version
       - run: node --test tests/journey.test.js tests/identity-text.test.js tests/transport-model.test.js
-      - run: npm run android:debug
+      - run: |
+          sed -i 's/versionCode 4130/versionCode 4140/; s/versionName "4.13.0"/versionName "4.14.0"/' android/app/build.gradle
+          npm run android:debug
       - uses: actions/upload-artifact@v4
         with:
-          name: YamTrans-Android-4.13.0-test-installation-neuve
+          name: YamTrans-Android-4.14.0-test-installation-neuve
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
