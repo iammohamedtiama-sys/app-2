@@ -1,7 +1,7 @@
-name: Guichet 4.13.0
+name: Guichet 4.14.1
 on:
   push:
-    branches: [build/guichet-4.13.0]
+    branches: [build/sync-4.14.1]
 permissions:
   contents: read
 jobs:
@@ -12,12 +12,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - run: node --check src/main.js && node --test tests/courier-outbox.test.js
       - run: npm ci
       - run: npm run desktop:test
       - run: npm run desktop:windows
       - uses: actions/upload-artifact@v4
         with:
-          name: YamTrans-Windows-4.13.0
+          name: YamTrans-Windows-4.14.1
           path: release-windows/*.exe
           if-no-files-found: error
   android:
@@ -34,8 +35,15 @@ jobs:
       - run: npm ci
       - run: node --test tests/journey.test.js tests/identity-text.test.js tests/transport-model.test.js
       - run: npm run android:debug
+      - name: Verify APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/aapt" dump badging "$APK" > apk-info.txt
+          grep -F "versionName='4.14.1'" apk-info.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: YamTrans-Android-4.13.0-test-installation-neuve
+          name: YamTrans-Android-4.14.1-test-installation-neuve
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
